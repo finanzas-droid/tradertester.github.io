@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Trading Tester</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#0b1622; --panel:#10213a; --panel2:#0e1d31; --line:#28496e; --txt:#e6edf3; --gray:#8aa0b8;
+  --green:#3ddc84; --red:#ff5c5c; --blue:#4da3ff; --orange:#d97757;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:Inter,system-ui,Segoe UI,Roboto,sans-serif;font-size:14px}
+button,input,select{font:inherit}
+.hidden{display:none!important}
+/* ---------- acceso ---------- */
+#auth{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
+.card-auth{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:32px;max-width:420px;width:100%;text-align:center}
+.card-auth h1{margin:0 0 8px;font-size:1.6rem}
+.card-auth p{color:var(--gray);line-height:1.5}
+.btn{background:var(--green);color:#0b1622;border:0;border-radius:10px;padding:11px 18px;font-weight:800;cursor:pointer}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.sec{background:transparent;color:var(--txt);border:1px solid var(--line);font-weight:600;padding:7px 12px}
+#auth-msg{color:var(--red);min-height:1.4em;margin-top:14px;font-size:.9rem}
+.chips-auth{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:14px 0 20px}
+/* ---------- layout ---------- */
+.wrap{max-width:1500px;margin:0 auto;padding:16px}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between;margin-bottom:6px}
+.top h1{margin:0;font-size:1.7rem}
+.user{display:flex;gap:10px;align-items:center;color:var(--gray);font-size:.85rem;flex-wrap:wrap}
+.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0}
+.bar label{color:var(--gray);font-size:.8rem;font-weight:700}
+select{background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 8px;max-width:100%}
+.badge{display:inline-block;padding:3px 11px;border-radius:20px;font-size:.78rem;font-weight:700;margin:0 6px 6px 0;border:1px solid var(--line);color:var(--gray)}
+.live{color:#0b1622;background:var(--green);border-color:var(--green);animation:pulse 1.6s infinite}
+@keyframes pulse{0%{opacity:1}50%{opacity:.55}100%{opacity:1}}
+.ind{display:inline-block;padding:3px 10px;border-radius:8px;font-size:.8rem;margin:0 6px 6px 0;background:rgba(77,163,255,.1);border:1px solid rgba(77,163,255,.35);color:#bcd9ff}
+.lbl{color:var(--gray);font-size:.78rem;font-weight:700;letter-spacing:.04em;margin:14px 0 6px}
+h3{margin:22px 0 4px;font-size:1.15rem}
+.cap{color:var(--gray);font-size:.85rem;margin:0 0 10px}
+.grid{display:grid;gap:12px}
+.grid>*{min-width:0}
+.bar label{max-width:100%}
+#run{width:min(560px,100%)}
+@media(max-width:600px){.bar label{display:flex;flex-direction:column;gap:4px;width:100%}.bar label:has(input[type=checkbox]){flex-direction:row;align-items:center}}
+.g5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g2{grid-template-columns:1.15fr 1fr}
+.g21{grid-template-columns:2.3fr 1fr}
+@media(max-width:1100px){.g5{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g2,.g21{grid-template-columns:1fr}}
+@media(max-width:600px){.g5,.g4{grid-template-columns:1fr 1fr}.kpi .val{font-size:1.3rem!important}}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.kpi .lab{color:var(--gray);font-size:.74rem;font-weight:700;letter-spacing:.04em}
+.kpi .val{font-size:1.7rem;font-weight:800;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi .sub{color:var(--gray);font-size:.8rem}
+.asset{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.asset .sym{font-size:1.35rem;font-weight:800}
+.asset .px{font-size:1.1rem;font-weight:700;float:right}
+.asset .row{color:var(--gray);font-size:.82rem;margin-top:4px}
+.asset .pos{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--bg)}
+.asset .pnl{font-size:1.45rem;font-weight:800}
+.trade{border-radius:12px;padding:10px 14px;margin-bottom:10px;border:1px solid}
+.trade .t1{font-weight:800;font-size:.9rem}.trade .t2{font-weight:600}.trade .t3{color:var(--gray);font-size:.78rem;margin-top:2px}
+.buy{background:rgba(61,220,132,.08);border-color:var(--green)}.sell{background:rgba(255,92,92,.08);border-color:var(--red)}
+.box{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px}
+.tbl{width:100%;overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:.84rem}
+th{position:sticky;top:0;background:#13294a;color:var(--gray);text-align:left;font-weight:700;padding:7px 9px;white-space:nowrap}
+td{padding:6px 9px;border-top:1px solid rgba(40,73,110,.5);vertical-align:top}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.why{min-width:320px;color:#c9d6e3}
+.up{color:var(--green)}.down{color:var(--red)}.flat{color:var(--gray)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-top:22px;flex-wrap:wrap}
+.tab{background:none;border:0;color:var(--gray);padding:9px 14px;cursor:pointer;font-weight:700;border-bottom:2px solid transparent}
+.tab.on{color:var(--txt);border-color:var(--green)}
+.pane{padding-top:10px}
+/* selector de activos */
+.syms{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{border:1px solid var(--green);background:rgba(61,220,132,.12);color:var(--txt);border-radius:8px;padding:4px 10px;cursor:pointer;font-weight:700;font-size:.82rem}
+.chip.off{border-color:var(--line);background:transparent;color:var(--gray);text-decoration:line-through}
+.chip.pend{border-color:var(--blue);background:rgba(77,163,255,.12)}
+.chip .x{margin-left:6px;opacity:.7}
+.add{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.add input{background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:6px 9px;width:240px;max-width:100%}
+.note{font-size:.8rem;color:var(--gray)}
+.note.ok{color:var(--blue)}.note.err{color:var(--red)}
+.chartbox{position:relative;height:380px}
+</style>
+</head>
+<body>
+
+<!-- ================= ACCESO ================= -->
+<section id="auth">
+  <div class="card-auth">
+    <h1>📈 Trading Tester</h1>
+    <p>Acceso restringido a cuentas de Google Workspace <b>@smartfran.com</b>.</p>
+    <div class="chips-auth"><span class="badge">Google Workspace</span><span class="badge">OpenID Connect</span><span class="badge">2FA de Google</span></div>
+    <button id="auth-go" class="btn" disabled>Ingresar con Google</button>
+    <div id="auth-msg"></div>
+  </div>
+</section>
+
+<!-- ================= PANEL ================= -->
+<main class="wrap hidden" id="app">
+  <div class="top">
+    <h1>Panel de control · Trading Tester</h1>
+    <div class="user"><span id="u-mail"></span><span id="u-sync"></span><button class="btn sec" id="auth-out">Cerrar sesión</button></div>
+  </div>
+
+  <div class="bar">
+    <label><input type="checkbox" id="seguir" checked> Seguir la última corrida</label>
+    <label>Corrida <select id="run"></select></label>
+    <label><input type="checkbox" id="auto" checked> Actualizar en vivo (cada 60 s)</label>
+    <button class="btn sec" id="reload">Actualizar ahora</button>
+  </div>
+
+  <div id="head"></div>
+
+  <div class="box">
+    <div class="lbl" style="margin-top:0">ACTIVOS A MOSTRAR</div>
+    <div class="syms" id="syms"></div>
+    <div class="add" id="addbox" style="margin-top:10px">
+      <input id="add-q" list="sp500" placeholder="Sumar acción del S&P 500 (ticker o nombre)">
+      <datalist id="sp500"></datalist>
+      <button class="btn sec" id="add-go">Sumar al test</button>
+      <span class="note" id="add-msg"></span>
+    </div>
+  </div>
+
+  <div class="grid g5" id="kpis" style="margin-top:14px"></div>
+
+  <h3>💼 Cuenta del broker</h3>
+  <p class="cap" id="cta-cap"></p>
+  <div class="grid g5" id="cta-kpis"></div>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="tbl" id="cta-act"></div>
+    <div class="tbl" id="cta-mov" style="max-height:300px"></div>
+  </div>
+
+  <div class="lbl" style="margin-top:22px">ACTIVOS EN TEST</div>
+  <div class="grid g4" id="cards"></div>
+
+  <div class="grid g21" style="margin-top:20px">
+    <div><h3 style="margin-top:0">Resultado parcial vs. mercado (USD)</h3><div class="box chartbox"><canvas id="chart"></canvas></div></div>
+    <div><h3 style="margin-top:0">Ejecución virtual</h3><div id="exec"></div></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab on" data-t="t-pos">P/G por posición</button>
+    <button class="tab" data-t="t-hist">Historial de operaciones</button>
+    <button class="tab" data-t="t-dec">Decisiones de la IA</button>
+  </div>
+  <div class="pane" id="t-pos"></div>
+  <div class="pane hidden" id="t-hist"></div>
+  <div class="pane hidden" id="t-dec">
+    <div class="syms" id="dec-f" style="margin-bottom:8px"></div>
+    <div id="dec-t"></div>
+  </div>
+</main>
+
+<script>
+// ===================== CONFIGURACIÓN =====================
+// Ningún secreto va en este archivo: el Client ID de Google es público por diseño y el ID de la hoja
+// no da acceso por sí solo (la hoja es privada y se lee con el permiso de Google de quien ingresa).
+const CLIENT_ID = '828455282915-q9a37ubc1re12uokbarm4qrog074g92k.apps.googleusercontent.com';
+const SHEET_ID = '1GczhGCDpbxKafmpla99cV9ayhL1Fws4C1XMtfZG1x0A';
+const ALLOWED_DOMAIN = 'smartfran.com';
+const SCOPES = 'openid email profile https://www.googleapis.com/auth/spreadsheets';
+const INITIAL_CASH = 100000, POSITION_USD = 5000, COMMISSION = 0.001;
+const REFRESH_MS = 60000;
+
+// ===================== utilidades =====================
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = (x) => (x === '' || x == null ? null : Number(x));
+const fmt = (x, d = 2) => Number(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const usd = (x) => (x == null ? '—' : (x >= 0 ? '+' : '-') + '$' + fmt(Math.abs(x)));
+const money0 = (x) => '$' + fmt(x, 0);
+const cls = (x) => (x == null || Math.abs(x) < 0.005 ? 'flat' : x > 0 ? 'up' : 'down');
+const COLORS = { flat: 'var(--gray)', up: 'var(--green)', down: 'var(--red)' };
+
+// ===================== acceso: Google Workspace · OpenID Connect =====================
+let TOKEN = null, USER = null, TOKEN_EXP = 0, tokenClient = null;
+const authMsg = (t) => { $('auth-msg').textContent = t; };
+async function api(url, opts = {}) {
+  const r = await fetch(url, { ...opts, headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  if (!r.ok) { const e = new Error('http ' + r.status); e.status = r.status; throw e; }
+  return r.json();
+}
+function initAuth() {
+  const btn = $('auth-go');
+  if (!/\.apps\.googleusercontent\.com$/.test(CLIENT_ID)) { authMsg('Falta configurar el Client ID de Google.'); return; }
+  if (/^PEGAR/.test(SHEET_ID)) { authMsg('Falta configurar el ID de la hoja (SHEET_ID) en index.html.'); return; }
+  if (location.protocol === 'file:') { authMsg('Abrí el panel desde su dirección web (GitHub Pages). Google no permite ingresar desde un archivo local.'); return; }
+  tokenClient = google.accounts.oauth2.initTokenClient({
+    client_id: CLIENT_ID, scope: SCOPES, hosted_domain: ALLOWED_DOMAIN, prompt: '',
+    callback: async (resp) => {
+      if (resp.error) { authMsg('No se completó el ingreso con Google.'); btn.disabled = false; return; }
+      TOKEN = resp.access_token; TOKEN_EXP = Date.now() + (Number(resp.expires_in || 3600) - 120) * 1000;
+      if (USER) return; // renovación silenciosa del token
+      try {
+        const info = await api('https://openidconnect.googleapis.com/v1/userinfo');
+        const ok = info.email_verified && info.hd === ALLOWED_DOMAIN && String(info.email).toLowerCase().endsWith('@' + ALLOWED_DOMAIN);
+        if (!ok) {
+          google.accounts.oauth2.revoke(TOKEN, () => {}); TOKEN = null;
+          authMsg(`La cuenta ${info.email || ''} no pertenece a @${ALLOWED_DOMAIN}.`); btn.disabled = false; return;
+        }
+        USER = info; authMsg('Leyendo datos…');
+        await cargar(true);
+      } catch (e) { authMsg('No se pudo validar la cuenta. Probá de nuevo.'); btn.disabled = false; }
+    },
+  });
+  btn.disabled = false;
+  btn.onclick = () => { btn.disabled = true; authMsg(''); tokenClient.requestAccessToken(); };
+}
+function signOut() {
+  try { if (TOKEN) google.accounts.oauth2.revoke(TOKEN, () => {}); } catch (e) {}
+  TOKEN = null; USER = null; location.reload();
+}
+(function waitGis() {
+  if (window.google && google.accounts && google.accounts.oauth2) initAuth();
+  else if ((waitGis.n = (waitGis.n || 0) + 1) > 100) authMsg('No se pudo cargar el ingreso de Google. Revisá tu conexión.');
+  else setTimeout(waitGis, 100);
+})();
+$('auth-out').onclick = signOut;
+
+// ===================== datos (Google Sheet privada) =====================
+const TABS = ['runs', 'activos', 'trades', 'decisiones', 'equity', 'pedidos', 'sp500', 'estado'];
+let D = null;
+const ST = { run: null, ocultos: {}, pendLocal: {}, decF: { BUY: true, SELL: true, HOLD: true }, tab: 't-pos', chart: null };
+function filas(v) {
+  const rows = v.values || []; if (!rows.length) return [];
+  const h = rows[0];
+  return rows.slice(1).map((r) => normal(Object.fromEntries(h.map((k, i) => [k, r[i] ?? null]))));
+}
+const normal = (o) => { for (const k in o) if (o[k] === '') o[k] = null; return o; }; // celda vacía = sin dato
+async function cargar(primera) {
+  if (Date.now() > TOKEN_EXP && tokenClient) { tokenClient.requestAccessToken({ prompt: '' }); return; }
+  try {
+    const qs = TABS.map((t) => 'ranges=' + encodeURIComponent(`'${t}'`)).join('&'); // entre comillas: 'sp500' si no se lee como celda
+    const r = await api(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values:batchGet?${qs}&valueRenderOption=UNFORMATTED_VALUE`);
+    const out = {}; r.valueRanges.forEach((v, i) => { out[TABS[i]] = filas(v); });
+    D = out;
+  } catch (e) {
+    if (primera) {
+      $('auth-go').disabled = false;
+      if (e.status === 403) authMsg(`Tu cuenta ${USER ? USER.email : ''} no tiene acceso a la hoja del tester. Pedile al dueño que te la comparta.`);
+      else if (e.status === 404) authMsg('No se encontró la hoja. Revisá SHEET_ID.');
+      else if (e.status === 400) authMsg('La hoja todavía no tiene datos del tester. Corré publicar_hoja.py.');
+      else authMsg('No se pudieron leer los datos. Probá de nuevo.');
+      return;
+    }
+    $('u-sync').textContent = '⚠ sin conexión con la hoja, reintentando'; return;
+  }
+  if (primera) { $('auth').classList.add('hidden'); $('app').classList.remove('hidden'); $('u-mail').textContent = USER.email; armarSp500(); }
+  render();
+}
+setInterval(() => { if (USER && $('auto').checked) cargar(false); }, REFRESH_MS);
+$('reload').onclick = () => cargar(false);
+
+// ===================== lógica (misma que el panel de escritorio) =====================
+function posiciones(trades, precio) {
+  const out = [], ab = {};
+  for (const t of trades) {
+    if (t.side === 'BUY') {
+      ab[t.symbol] = { Activo: t.symbol, Entrada: t.ts, PE: t.price, Unidades: t.qty, Invertido: t.qty * t.price * (1 + COMMISSION) };
+    } else if (ab[t.symbol]) {
+      const p = ab[t.symbol]; delete ab[t.symbol];
+      const pnl = t.pnl != null ? t.pnl : t.qty * t.price - p.Invertido;
+      out.push({ ...p, Salida: t.ts, PS: t.price, Valor: p.Invertido + pnl, PG: pnl, PGp: pnl / p.Invertido * 100, Estado: 'Cerrada' });
+    }
+  }
+  for (const p of Object.values(ab)) {
+    const px = precio[p.Activo]; const valor = px ? p.Unidades * px : null; const pnl = valor != null ? valor - p.Invertido : null;
+    out.push({ ...p, Salida: '—', PS: px, Valor: valor, PG: pnl, PGp: pnl != null ? pnl / p.Invertido * 100 : null, Estado: 'Abierta' });
+  }
+  return out;
+}
+const kpi = (lab, val, color, sub) => `<div class="kpi"><div class="lab">${lab}</div><div class="val" style="color:${color}">${val}</div><div class="sub">${sub || ''}</div></div>`;
+function tabla(cols, rows) {
+  if (!rows.length) return '<p class="cap" style="padding:10px">Sin datos todavía.</p>';
+  return '<table><thead><tr>' + cols.map((c) => `<th>${c[0]}</th>`).join('') + '</tr></thead><tbody>'
+    + rows.map((r) => '<tr>' + cols.map((c) => c[1](r)).join('') + '</tr>').join('') + '</tbody></table>';
+}
+const tdN = (v, f) => `<td class="n">${v == null ? '—' : f(v)}</td>`;
+const tdPG = (v) => `<td class="n ${cls(v)}">${usd(v)}</td>`;
+
+// ===================== render =====================
+function render() {
+  const runs = D.runs.filter((r) => D.equity.some((e) => e.run_id === r.id)).sort((a, b) => b.id - a.id);
+  if (!runs.length) { $('head').innerHTML = '<p class="cap">Todavía no hay corridas publicadas.</p>'; return; }
+  const sel = $('run');
+  sel.innerHTML = runs.map((r) => `<option value="${r.id}">#${r.id} · ${esc(r.mode)} · ${esc(r.symbols)} · ${esc(String(r.started).slice(5, 16))}</option>`).join('');
+  if ($('seguir').checked || !runs.some((r) => r.id === ST.run)) ST.run = runs[0].id;
+  sel.value = ST.run; sel.disabled = $('seguir').checked;
+  const est = D.estado[0]; $('u-sync').textContent = est ? `· datos del tester: ${String(est.actualizado_utc).slice(5, 16)} UTC` : '';
+
+  const info = runs.find((r) => r.id === ST.run);
+  const runSyms = String(info.symbols).split(',');
+  const monto = num(info.monto_posicion);
+  const enVivo = info.estado === 'en curso';
+  const live = enVivo && String(info.indicadores || '').includes('(en vivo)');
+  const pedidos = D.pedidos.filter((p) => p.run_id === ST.run);
+  const pend = [...new Set([...pedidos.filter((p) => p.estado === 'pendiente').map((p) => p.symbol), ...Object.keys(ST.pendLocal[ST.run] || {})])].filter((s) => !runSyms.includes(s));
+  const ocultos = ST.ocultos[ST.run] || (ST.ocultos[ST.run] = {});
+  const ver = [...runSyms, ...pend].filter((s) => !ocultos[s]);
+
+  // datos de la corrida
+  const eq = D.equity.filter((e) => e.run_id === ST.run);
+  const trades = D.trades.filter((t) => t.run_id === ST.run && ver.includes(t.symbol));
+  const dec = D.decisiones.filter((d) => d.run_id === ST.run && ver.includes(d.symbol));
+  const act = Object.fromEntries(D.activos.filter((a) => a.run_id === ST.run).map((a) => [a.symbol, a]));
+  const precio = {};
+  for (const s of ver) {
+    if (act[s]) precio[s] = num(act[s].price);
+    else { const ds = dec.filter((d) => d.symbol === s); if (ds.length) precio[s] = num(ds[ds.length - 1].price); }
+  }
+  const razon = {}; for (const d of D.decisiones) if (d.run_id === ST.run) razon[d.ts + '|' + d.symbol] = d;
+  const pos = posiciones(trades, precio);
+  const abiertas = pos.filter((p) => p.Estado === 'Abierta'), cerradas = pos.filter((p) => p.Estado === 'Cerrada');
+
+  // ---- encabezado ----
+  let inds = []; try { inds = JSON.parse(info.indicadores || '[]'); } catch (e) {}
+  const last = eq.length ? eq[eq.length - 1] : null;
+  $('head').innerHTML =
+    (enVivo ? '<span class="badge live">● EN VIVO</span>' : '<span class="badge">Terminada</span>')
+    + `<span class="badge">Corrida #${ST.run}</span><span class="badge">Decide: ${info.mode === 'claude' ? 'Claude (Anthropic)' : 'Reglas fijas (control)'}</span>`
+    + (monto ? `<span class="badge">USD ${fmt(monto, 0)} por posición</span>` : '<span class="badge">Monto variable (corrida anterior)</span>')
+    + (last ? `<span class="badge">Vela actual: ${esc(String(last.ts).slice(5))} UTC</span>` : '')
+    + '<div class="lbl">INDICADORES USADOS EN ESTE TEST</div>' + inds.map((i) => `<span class="ind">${esc(i)}</span>`).join('');
+
+  // ---- selector de activos ----
+  $('syms').innerHTML = [...runSyms.map((s) => `<button class="chip ${ocultos[s] ? 'off' : ''}" data-s="${esc(s)}" title="Mostrar / ocultar">${esc(s)}</button>`),
+    ...pend.map((s) => `<button class="chip pend" data-p="${esc(s)}" title="Pendiente: cancelar">${esc(s)} ⏳<span class="x">✕</span></button>`)].join('');
+  $('syms').querySelectorAll('[data-s]').forEach((b) => { b.onclick = () => { ocultos[b.dataset.s] = !ocultos[b.dataset.s]; render(); }; });
+  $('syms').querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => solicitar(b.dataset.p, 'cancelar'); });
+  $('addbox').classList.toggle('hidden', !live);
+
+  // ---- KPIs ----
+  const pgAb = abiertas.reduce((a, p) => a + (p.PG || 0), 0), pgRe = cerradas.reduce((a, p) => a + p.PG, 0);
+  const parcial = pgAb + pgRe, inv = pos.reduce((a, p) => a + p.Invertido, 0);
+  const win = cerradas.length ? cerradas.filter((p) => p.PG > 0).length / cerradas.length * 100 : null;
+  const mkt = last && last.mercado !== '' && last.mercado != null ? num(last.mercado) - INITIAL_CASH : null;
+  const nb = trades.filter((t) => t.side === 'BUY').length;
+  $('kpis').innerHTML =
+    kpi('TRADES EJECUTADOS', trades.length, 'var(--txt)', `${nb} compras · ${trades.length - nb} ventas`)
+    + kpi('RESULTADO PARCIAL', usd(parcial), COLORS[cls(parcial)], inv ? `${fmt(parcial / inv * 100)}% sobre lo invertido` : 'sin posiciones todavía')
+    + kpi('P/G ABIERTO', usd(pgAb), COLORS[cls(pgAb)], `${abiertas.length} posiciones abiertas`)
+    + kpi('P/G REALIZADO', usd(pgRe), COLORS[cls(pgRe)], win != null ? `${cerradas.length} cerradas · win rate ${win.toFixed(0)}%` : 'ninguna cerrada todavía')
+    + kpi('MERCADO', mkt != null ? usd(mkt) : 'sin dato', COLORS[cls(mkt)], monto ? `comprar y mantener USD ${fmt(POSITION_USD, 0)} por activo` : 'corrida vieja: otra escala');
+
+  // ---- cuenta del broker ----
+  const m = monto || POSITION_USD;
+  const enTest = ver.filter((s) => runSyms.includes(s));
+  const capital = m * enTest.length;
+  const invAb = abiertas.reduce((a, p) => a + p.Invertido, 0);
+  const valPos = abiertas.reduce((a, p) => a + (p.Valor ?? p.Invertido), 0);
+  const disp = capital - invAb + pgRe, total = disp + valPos;
+  $('cta-cap').textContent = `USD ${fmt(m, 0)} asignados a cada uno de los ${enTest.length} activos en test. Al comprar se descuenta del disponible; al vender vuelve el monto con su ganancia o pérdida.`;
+  $('cta-kpis').innerHTML =
+    kpi('CAPITAL ASIGNADO', money0(capital), 'var(--txt)', `${enTest.length} activos × ${money0(m)}`)
+    + kpi('DISPONIBLE', money0(disp), 'var(--blue)', capital ? `${(disp / capital * 100).toFixed(0)}% del capital sin invertir` : '')
+    + kpi('INVERTIDO', money0(invAb), invAb ? 'var(--orange)' : 'var(--gray)', `${abiertas.length} posiciones abiertas al costo`)
+    + kpi('VALOR POSICIONES', money0(valPos), invAb ? COLORS[cls(valPos - invAb)] : 'var(--gray)', `P/G abierto ${usd(valPos - invAb)}`)
+    + kpi('VALOR TOTAL', money0(total), COLORS[cls(total - capital)], capital ? `${usd(total - capital)} (${fmt((total / capital - 1) * 100)}%)` : '');
+  $('cta-act').innerHTML = tabla(
+    [['Activo', (r) => `<td><b>${esc(r.s)}</b></td>`], ['Estado', (r) => `<td>${r.inv ? 'Comprado' : 'Sin posición'}</td>`],
+     ['Asignado', (r) => tdN(m, (v) => '$' + fmt(v))], ['Invertido ahora', (r) => tdN(r.inv, (v) => '$' + fmt(v))],
+     ['Valor posición', (r) => tdN(r.val, (v) => '$' + fmt(v))], ['P/G realizado', (r) => tdPG(r.real)]],
+    enTest.map((s) => { const a = abiertas.filter((p) => p.Activo === s); return { s, inv: a.reduce((x, p) => x + p.Invertido, 0), val: a.reduce((x, p) => x + (p.Valor ?? p.Invertido), 0), real: cerradas.filter((p) => p.Activo === s).reduce((x, p) => x + p.PG, 0) }; }));
+  // movimientos
+  const sumados = pedidos.filter((p) => p.estado === 'activo' && enTest.includes(p.symbol));
+  let saldo = capital - m * sumados.length;
+  const mov = [{ h: 'inicio', t: 'Depósito inicial', i: saldo, s: saldo }];
+  const ev = [...sumados.map((p) => ({ h: String(p.ts).slice(5, 16), dep: p.symbol })), ...trades.map((t) => ({ h: String(t.ts).replace(' UTC', '').slice(5), t }))].sort((a, b) => (a.h < b.h ? -1 : a.h > b.h ? 1 : 0));
+  const invPor = {};
+  for (const e of ev) {
+    if (e.dep) { saldo += m; mov.push({ h: e.h, t: `Depósito: se suma ${e.dep} al test`, i: m, s: saldo }); continue; }
+    const t = e.t; let imp, txt;
+    if (t.side === 'BUY') { imp = -t.qty * t.price * (1 + COMMISSION); invPor[t.symbol] = -imp; txt = `Compra ${t.symbol} · ${fmt(t.qty, 4)} u @ ${fmt(t.price)}`; }
+    else { imp = (invPor[t.symbol] ?? m) + (t.pnl ?? 0); delete invPor[t.symbol]; txt = `Venta ${t.symbol} @ ${fmt(t.price)} · P/G ${t.pnl != null ? usd(t.pnl) : '—'}`; }
+    saldo += imp; mov.push({ h: e.h, t: txt, i: imp, s: saldo });
+  }
+  $('cta-mov').innerHTML = tabla([['Hora', (r) => `<td>${esc(r.h)}</td>`], ['Movimiento', (r) => `<td>${esc(r.t)}</td>`],
+    ['Importe', (r) => tdPG(r.i)], ['Saldo disponible', (r) => tdN(r.s, (v) => '$' + fmt(v))]], mov.slice().reverse());
+
+  // ---- tarjetas por activo ----
+  $('cards').innerHTML = ver.map((s) => {
+    let r = {}; if (act[s]) { try { r = JSON.parse(act[s].resumen || '{}'); } catch (e) {} }
+    else { const ds = dec.filter((d) => d.symbol === s); if (ds.length) { const d = ds[ds.length - 1]; r = { price: d.price, rsi14: d.rsi14, macd_cross: d.macd_cross, bollinger_pos: d.bollinger_pos }; } }
+    const ds = dec.filter((d) => d.symbol === s);
+    const accion = act[s] ? act[s].ultima_accion : ds.length ? ds[ds.length - 1].action : null;
+    const acol = accion === 'BUY' ? 'var(--green)' : accion === 'SELL' ? 'var(--red)' : 'var(--gray)';
+    const pAb = abiertas.find((p) => p.Activo === s);
+    const real = cerradas.filter((p) => p.Activo === s).reduce((x, p) => x + p.PG, 0);
+    const nTr = trades.filter((t) => t.symbol === s).length;
+    let box;
+    if (pAb && pAb.PG != null) box = `<div class="pos"><div class="row">POSICIÓN ABIERTA · ${fmt(pAb.Unidades, 4)} u @ ${fmt(pAb.PE)}</div><div class="pnl ${cls(pAb.PG)}">${usd(pAb.PG)} <span style="font-size:1rem">(${fmt(pAb.PGp)}%)</span></div><div class="row">Invertido $${fmt(pAb.Invertido, 0)} → valor $${fmt(pAb.Valor)}</div></div>`;
+    else if (!runSyms.includes(s) || !Object.keys(r).length) box = `<div class="pos"><div class="row">SUMÁNDOSE AL TEST</div><div class="pnl" style="color:var(--blue)">⏳</div><div class="row">entra en el próximo sondeo con USD ${fmt(POSITION_USD, 0)}</div></div>`;
+    else box = `<div class="pos"><div class="row">SIN POSICIÓN ABIERTA</div><div class="pnl flat">—</div><div class="row">esperando señal</div></div>`;
+    const v = (x) => (x == null || x === '' ? '—' : esc(x));
+    return `<div class="asset"><span class="sym">${esc(s)}</span><span class="px">${r.price != null && r.price !== '' ? fmt(r.price) : '—'}</span>`
+      + `<div class="row">RSI ${v(r.rsi14)} · MACD ${v(r.macd_cross)} · Bollinger ${v(r.bollinger_pos)}${r.sma20_vs_sma50 != null ? ' · SMA20/50 ' + v(r.sma20_vs_sma50) : ''}</div>`
+      + `<div class="row">Última decisión: <b style="color:${acol}">${esc(accion || '—')}</b> · ${nTr} trades · realizado <b class="${cls(real)}">${usd(real)}</b></div>${box}</div>`;
+  }).join('');
+
+  // ---- gráfico ----
+  const labels = eq.map((e) => String(e.ts).slice(5));
+  const idx = (ts) => { const k = String(ts).replace(' UTC', '').slice(5); let i = labels.findIndex((l) => l >= k); return i < 0 ? labels.length - 1 : i; };
+  const pts = (side) => trades.filter((t) => t.side === side).map((t) => { const i = idx(t.ts); return { x: labels[i], y: num(eq[i].equity) - INITIAL_CASH, t }; });
+  const ds = [{ label: `Bot · corrida #${ST.run}`, data: eq.map((e) => num(e.equity) - INITIAL_CASH), borderColor: '#3ddc84', backgroundColor: 'rgba(61,220,132,.08)', fill: 'origin', borderWidth: 3, pointRadius: 0, tension: .15 }];
+  if (eq.some((e) => e.mercado !== '' && e.mercado != null)) ds.push({ label: 'Mercado (comprar y mantener)', data: eq.map((e) => (e.mercado === '' || e.mercado == null ? null : num(e.mercado) - INITIAL_CASH)), borderColor: '#8aa0b8', borderWidth: 1.6, pointRadius: 0, tension: .15 });
+  ds.push({ type: 'scatter', label: 'Compra', data: pts('BUY'), pointStyle: 'triangle', pointRadius: 8, backgroundColor: '#3ddc84' });
+  ds.push({ type: 'scatter', label: 'Venta', data: pts('SELL'), pointStyle: 'triangle', rotation: 180, pointRadius: 8, backgroundColor: '#ff5c5c' });
+  if (ST.chart) ST.chart.destroy();
+  ST.chart = new Chart($('chart'), {
+    type: 'line', data: { labels, datasets: ds },
+    options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'nearest', intersect: false },
+      scales: { x: { ticks: { color: '#8aa0b8', maxTicksLimit: 8 }, grid: { color: 'rgba(255,255,255,.04)' } },
+                y: { ticks: { color: '#8aa0b8', callback: (v) => '$' + fmt(v, 0) }, grid: { color: 'rgba(255,255,255,.06)' } } },
+      plugins: { legend: { labels: { color: '#e6edf3' } },
+        tooltip: { callbacks: { label: (c) => { const t = c.raw && c.raw.t; if (t) { const d = razon[t.ts + '|' + t.symbol]; return `${t.side} ${t.symbol} @ ${fmt(t.price)}${d ? ' — ' + String(d.reasoning).slice(0, 110) + '…' : ''}`; } return `${c.dataset.label}: ${usd(c.parsed.y)}`; } } } } },
+  });
+
+  // ---- ejecución virtual ----
+  $('exec').innerHTML = trades.length ? trades.slice(-5).reverse().map((t) => {
+    const b = t.side === 'BUY';
+    return `<div class="trade ${b ? 'buy' : 'sell'}"><div class="t1" style="color:${b ? 'var(--green)' : 'var(--red)'}">${b ? 'COMPRA VIRTUAL' : 'VENTA VIRTUAL'}</div>`
+      + `<div class="t2">${esc(t.symbol)} @ ${fmt(t.price)} | ${monto && b ? 'USD ' + fmt(monto, 0) : fmt(t.qty, 4) + ' u'}${t.pnl != null ? ` · <b class="${cls(t.pnl)}">${usd(t.pnl)}</b>` : ''}</div><div class="t3">${esc(t.ts)}</div></div>`;
+  }).join('') : '<p class="cap">Sin operaciones todavía. Cuando la IA compre o venda, aparecen acá.</p>';
+
+  // ---- pestañas ----
+  document.querySelector('[data-t="t-pos"]').textContent = monto ? `P/G por posición (USD ${fmt(monto, 0)} c/u)` : 'P/G por posición';
+  $('t-pos').innerHTML = '<div class="tbl">' + tabla([['Activo', (r) => `<td><b>${esc(r.Activo)}</b></td>`], ['Estado', (r) => `<td>${r.Estado}</td>`],
+    ['Entrada', (r) => `<td>${esc(r.Entrada)}</td>`], ['Precio entrada', (r) => tdN(r.PE, (v) => fmt(v))], ['Unidades', (r) => tdN(r.Unidades, (v) => fmt(v, 4))],
+    ['Invertido', (r) => tdN(r.Invertido, (v) => '$' + fmt(v))], ['Salida', (r) => `<td>${esc(r.Salida)}</td>`], ['Precio actual / salida', (r) => tdN(r.PS, (v) => fmt(v))],
+    ['Valor', (r) => tdN(r.Valor, (v) => '$' + fmt(v))], ['P/G', (r) => tdPG(r.PG)], ['P/G %', (r) => `<td class="n ${cls(r.PGp)}">${r.PGp == null ? '—' : fmt(r.PGp) + '%'}</td>`]], pos.slice().reverse()) + '</div>';
+  $('t-hist').innerHTML = '<div class="tbl">' + tabla([['Hora', (t) => `<td>${esc(t.ts)}</td>`], ['Activo', (t) => `<td><b>${esc(t.symbol)}</b></td>`],
+    ['Lado', (t) => `<td class="${t.side === 'BUY' ? 'up' : 'down'}">${t.side}</td>`], ['Unidades', (t) => tdN(t.qty, (v) => fmt(v, 4))], ['Precio', (t) => tdN(t.price, (v) => fmt(v))],
+    ['P/G', (t) => (t.pnl == null ? '<td class="n">—</td>' : tdPG(t.pnl))], ['Confianza', (t) => { const d = razon[t.ts + '|' + t.symbol]; return tdN(d ? d.confidence : null, (v) => fmt(v)); }],
+    ['Razonamiento', (t) => { const d = razon[t.ts + '|' + t.symbol]; return `<td class="why">${esc(d ? d.reasoning : '')}</td>`; }]], trades.slice().reverse()) + '</div>';
+  $('dec-f').innerHTML = ['BUY', 'SELL', 'HOLD'].map((a) => `<button class="chip ${ST.decF[a] ? '' : 'off'}" data-a="${a}">${a}</button>`).join('');
+  $('dec-f').querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => { ST.decF[b.dataset.a] = !ST.decF[b.dataset.a]; render(); }; });
+  $('dec-t').innerHTML = '<div class="tbl">' + tabla([['Hora', (d) => `<td>${esc(d.ts)}</td>`], ['Activo', (d) => `<td><b>${esc(d.symbol)}</b></td>`],
+    ['Acción', (d) => `<td class="${d.action === 'BUY' ? 'up' : d.action === 'SELL' ? 'down' : 'flat'}">${esc(d.action)}</td>`], ['Confianza', (d) => tdN(d.confidence, (v) => fmt(v))],
+    ['Precio', (d) => tdN(d.price === '' ? null : d.price, (v) => fmt(v))], ['RSI', (d) => tdN(d.rsi14 === '' ? null : d.rsi14, (v) => fmt(v, 1))], ['MACD', (d) => `<td>${esc(d.macd_cross)}</td>`],
+    ['Bollinger', (d) => tdN(d.bollinger_pos === '' ? null : d.bollinger_pos, (v) => fmt(v))], ['Razonamiento', (d) => `<td class="why">${esc(d.reasoning)}</td>`]],
+    dec.filter((d) => ST.decF[d.action]).slice().reverse()) + '</div>';
+}
+$('run').onchange = (e) => { ST.run = Number(e.target.value); render(); };
+$('seguir').onchange = () => render();
+document.querySelectorAll('.tab').forEach((b) => { b.onclick = () => {
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('hidden', p.id !== b.dataset.t));
+}; });
+
+// ===================== sumar acciones del S&P 500 al test en vivo =====================
+function armarSp500() {
+  $('sp500').innerHTML = D.sp500.map((r) => `<option value="${esc(r.symbol)}">${esc(r.nombre)}</option>`).join('');
+}
+async function solicitar(sym, accion) {
+  const msg = $('add-msg'); msg.className = 'note';
+  try {
+    await api(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/solicitudes!A:E:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+      method: 'POST', body: JSON.stringify({ values: [[new Date().toISOString().slice(0, 19).replace('T', ' '), ST.run, sym, accion, USER.email]] }) });
+    const p = ST.pendLocal[ST.run] || (ST.pendLocal[ST.run] = {});
+    if (accion === 'sumar') { p[sym] = 1; msg.className = 'note ok'; msg.textContent = `${sym} se suma al test en el próximo sondeo (hasta 5 min).`; }
+    else { delete p[sym]; D.pedidos = D.pedidos.filter((x) => !(x.run_id === ST.run && x.symbol === sym && x.estado === 'pendiente')); msg.textContent = `Pedido de ${sym} cancelado.`; }
+    render();
+  } catch (e) {
+    msg.className = 'note err';
+    msg.textContent = e.status === 403 ? 'Tu cuenta solo puede ver la hoja: para sumar activos necesita permiso de edición.' : 'No se pudo enviar el pedido. Probá de nuevo.';
+  }
+}
+$('add-go').onclick = () => {
+  const q = $('add-q').value.trim().toUpperCase(); const msg = $('add-msg');
+  const hit = D.sp500.find((r) => r.symbol === q) || D.sp500.find((r) => String(r.nombre).toUpperCase() === q);
+  if (!hit) { msg.className = 'note err'; msg.textContent = 'Elegí una acción de la lista del S&P 500.'; return; }
+  const info = D.runs.find((r) => r.id === ST.run);
+  if (String(info.symbols).split(',').includes(hit.symbol)) { msg.className = 'note'; msg.textContent = `${hit.symbol} ya está en el test.`; return; }
+  $('add-q').value = ''; solicitar(hit.symbol, 'sumar');
+};
+</script>
+</body>
+</html>

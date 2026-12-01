@@ -64,12 +64,12 @@ h3::before{content:counter(paso);flex:none;display:inline-flex;align-items:cente
 .grid>*{min-width:0}
 .bar label{max-width:100%}
 #run{width:min(560px,100%)}
-.g5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.g5{grid-template-columns:repeat(5,minmax(0,1fr))}.g6{grid-template-columns:repeat(6,minmax(0,1fr))}
 .g4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .g2{grid-template-columns:1.15fr 1fr}
 .g21{grid-template-columns:2.3fr 1fr}
-@media(max-width:1100px){.g5{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g2,.g21{grid-template-columns:1fr}}
-@media(max-width:600px){.g5,.g4{grid-template-columns:1fr 1fr}.kpi .val{font-size:1.25rem!important}.top h1{font-size:1.5rem}
+@media(max-width:1100px){.g6{grid-template-columns:repeat(3,minmax(0,1fr))}.g5{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g2,.g21{grid-template-columns:1fr}}
+@media(max-width:600px){.g6,.g5,.g4{grid-template-columns:1fr 1fr}.kpi .val{font-size:1.25rem!important}.top h1{font-size:1.5rem}
   .bar label{display:flex;flex-direction:column;gap:4px;width:100%}.bar label:has(input[type=checkbox]){flex-direction:row;align-items:center}}
 .kpi{background:rgba(19,21,19,.9);border:1px solid var(--line);border-radius:14px;padding:14px 16px;transition:border-color .15s}
 .kpi:hover{border-color:var(--line2)}
@@ -153,7 +153,7 @@ td.why{min-width:320px;color:#cfd5cd;font-family:Inter,system-ui,sans-serif;font
     </div>
   </div>
 
-  <div class="grid g5" id="kpis" style="margin-top:14px"></div>
+  <div class="grid g6" id="kpis" style="margin-top:14px"></div>
 
   <h3>💼 Cuenta del broker</h3>
   <p class="cap" id="cta-cap"></p>
@@ -285,7 +285,11 @@ setInterval(() => { if (USER && $('auto').checked) cargar(false); }, REFRESH_MS)
 $('reload').onclick = () => cargar(false);
 
 // ===================== lógica (misma que el panel de escritorio) =====================
-function posiciones(trades, precio) {
+// TNA: rendimiento % llevado a 365 días corridos (mínimo 1 día, para no inflar lo intradiario)
+const fecha = (x) => new Date(String(x).replace(' UTC', '').replace(' ', 'T') + 'Z');
+const dias = (a, b) => Math.max((fecha(b) - fecha(a)) / 864e5, 1);
+const tna = (pct, a, b) => (pct == null || b == null ? null : pct * 365 / dias(a, b));
+function posiciones(trades, precio, fin) {
   const out = [], ab = {};
   for (const t of trades) {
     if (t.side === 'BUY') {
@@ -293,12 +297,12 @@ function posiciones(trades, precio) {
     } else if (ab[t.symbol]) {
       const p = ab[t.symbol]; delete ab[t.symbol];
       const pnl = t.pnl != null ? t.pnl : t.qty * t.price - p.Invertido;
-      out.push({ ...p, Salida: t.ts, PS: t.price, Valor: p.Invertido + pnl, PG: pnl, PGp: pnl / p.Invertido * 100, Estado: 'Cerrada' });
+      out.push({ ...p, Salida: t.ts, PS: t.price, Valor: p.Invertido + pnl, PG: pnl, PGp: pnl / p.Invertido * 100, TNA: tna(pnl / p.Invertido * 100, p.Entrada, t.ts), Estado: 'Cerrada' });
     }
   }
   for (const p of Object.values(ab)) {
     const px = precio[p.Activo]; const valor = px ? p.Unidades * px : null; const pnl = valor != null ? valor - p.Invertido : null;
-    out.push({ ...p, Salida: '—', PS: px, Valor: valor, PG: pnl, PGp: pnl != null ? pnl / p.Invertido * 100 : null, Estado: 'Abierta' });
+    out.push({ ...p, Salida: '—', PS: px, Valor: valor, PG: pnl, PGp: pnl != null ? pnl / p.Invertido * 100 : null, TNA: tna(pnl != null ? pnl / p.Invertido * 100 : null, p.Entrada, fin), Estado: 'Abierta' });
   }
   return out;
 }
@@ -342,7 +346,7 @@ function render() {
     else { const ds = dec.filter((d) => d.symbol === s); if (ds.length) precio[s] = num(ds[ds.length - 1].price); }
   }
   const razon = {}; for (const d of D.decisiones) if (d.run_id === ST.run) razon[d.ts + '|' + d.symbol] = d;
-  const pos = posiciones(trades, precio);
+  const pos = posiciones(trades, precio, eq.length ? eq[eq.length - 1].ts : null);
   const abiertas = pos.filter((p) => p.Estado === 'Abierta'), cerradas = pos.filter((p) => p.Estado === 'Cerrada');
 
   // ---- encabezado ----
@@ -368,12 +372,16 @@ function render() {
   const win = cerradas.length ? cerradas.filter((p) => p.PG > 0).length / cerradas.length * 100 : null;
   const mkt = last && last.mercado !== '' && last.mercado != null ? num(last.mercado) - INITIAL_CASH : null;
   const nb = trades.filter((t) => t.side === 'BUY').length;
+  const capG = (monto || POSITION_USD) * ver.filter((s) => runSyms.includes(s)).length;
+  const dG = last ? dias(info.started, last.ts) : null;
+  const tnaG = capG && dG ? parcial / capG * 100 * 365 / dG : null;
   $('kpis').innerHTML =
     kpi('TRADES EJECUTADOS', trades.length, 'var(--txt)', `${nb} compras · ${trades.length - nb} ventas`)
     + kpi('RESULTADO PARCIAL', usd(parcial), COLORS[cls(parcial)], inv ? `${fmt(parcial / inv * 100)}% sobre lo invertido` : 'sin posiciones todavía')
     + kpi('P/G ABIERTO', usd(pgAb), COLORS[cls(pgAb)], `${abiertas.length} posiciones abiertas`)
     + kpi('P/G REALIZADO', usd(pgRe), COLORS[cls(pgRe)], win != null ? `${cerradas.length} cerradas · win rate ${win.toFixed(0)}%` : 'ninguna cerrada todavía')
-    + kpi('MERCADO', mkt != null ? usd(mkt) : 'sin dato', COLORS[cls(mkt)], monto ? `comprar y mantener USD ${fmt(POSITION_USD, 0)} por activo` : 'corrida vieja: otra escala');
+    + kpi('MERCADO', mkt != null ? usd(mkt) : 'sin dato', COLORS[cls(mkt)], monto ? `comprar y mantener USD ${fmt(POSITION_USD, 0)} por activo` : 'corrida vieja: otra escala')
+    + kpi('TNA GLOBAL', tnaG != null ? fmt(tnaG) + '%' : '—', COLORS[cls(tnaG)], tnaG != null ? `${fmt(parcial / capG * 100)}% en ${dG.toFixed(1)} días · base ${money0(capG)}` : 'sin datos todavía');
 
   // ---- cuenta del broker ----
   const m = monto || POSITION_USD;
@@ -461,7 +469,8 @@ function render() {
   $('t-pos').innerHTML = '<div class="tbl">' + tabla([['Activo', (r) => `<td><b>${esc(r.Activo)}</b></td>`], ['Estado', (r) => `<td>${r.Estado}</td>`],
     ['Entrada', (r) => `<td>${esc(r.Entrada)}</td>`], ['Precio entrada', (r) => tdN(r.PE, (v) => fmt(v))], ['Unidades', (r) => tdN(r.Unidades, (v) => fmt(v, 4))],
     ['Invertido', (r) => tdN(r.Invertido, (v) => '$' + fmt(v))], ['Salida', (r) => `<td>${esc(r.Salida)}</td>`], ['Precio actual / salida', (r) => tdN(r.PS, (v) => fmt(v))],
-    ['Valor', (r) => tdN(r.Valor, (v) => '$' + fmt(v))], ['P/G', (r) => tdPG(r.PG)], ['P/G %', (r) => `<td class="n ${cls(r.PGp)}">${r.PGp == null ? '—' : fmt(r.PGp) + '%'}</td>`]], pos.slice().reverse()) + '</div>';
+    ['Valor', (r) => tdN(r.Valor, (v) => '$' + fmt(v))], ['P/G', (r) => tdPG(r.PG)], ['P/G %', (r) => `<td class="n ${cls(r.PGp)}">${r.PGp == null ? '—' : fmt(r.PGp) + '%'}</td>`],
+    ['TNA %', (r) => `<td class="n ${cls(r.TNA)}" title="P/G % × 365 / días corridos (mínimo 1 día)">${r.TNA == null ? '—' : fmt(r.TNA) + '%'}</td>`]], pos.slice().reverse()) + '</div>';
   $('t-hist').innerHTML = '<div class="tbl">' + tabla([['Hora', (t) => `<td>${esc(t.ts)}</td>`], ['Activo', (t) => `<td><b>${esc(t.symbol)}</b></td>`],
     ['Lado', (t) => `<td class="${t.side === 'BUY' ? 'up' : 'down'}">${t.side}</td>`], ['Unidades', (t) => tdN(t.qty, (v) => fmt(v, 4))], ['Precio', (t) => tdN(t.price, (v) => fmt(v))],
     ['P/G', (t) => (t.pnl == null ? '<td class="n">—</td>' : tdPG(t.pnl))], ['Confianza', (t) => { const d = razon[t.ts + '|' + t.symbol]; return tdN(d ? d.confidence : null, (v) => fmt(v)); }],

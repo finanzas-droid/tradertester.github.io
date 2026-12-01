@@ -307,13 +307,28 @@ function posiciones(trades, precio, fin) {
   return out;
 }
 const kpi = (lab, val, color, sub) => `<div class="kpi"><div class="lab">${lab}</div><div class="val" style="color:${color}">${val}</div><div class="sub">${sub || ''}</div></div>`;
-function tabla(cols, rows) {
+function tabla(cols, rows, fondo) {
   if (!rows.length) return '<p class="cap" style="padding:10px">Sin datos todavía.</p>';
   return '<table><thead><tr>' + cols.map((c) => `<th>${c[0]}</th>`).join('') + '</tr></thead><tbody>'
-    + rows.map((r) => '<tr>' + cols.map((c) => c[1](r)).join('') + '</tr>').join('') + '</tbody></table>';
+    + rows.map((r) => { const bg = fondo ? fondo(r) : ''; return `<tr${bg ? ` style="background:${bg}"` : ''}>` + cols.map((c) => c[1](r)).join('') + '</tr>'; }).join('') + '</tbody></table>';
 }
+// Semáforo de P/G por posición: verde cada vez más intenso al superar 10 %, 15 % y 20 %
+const SEMAFORO = [[20, '●●● +20%', 'rgba(166,239,63,.30)'], [15, '●● +15%', 'rgba(166,239,63,.18)'], [10, '● +10%', 'rgba(166,239,63,.09)']];
+const semaforo = (pct) => (pct == null ? null : SEMAFORO.find(([lim]) => pct > lim) || null);
 const tdN = (v, f) => `<td class="n">${v == null ? '—' : f(v)}</td>`;
 const tdPG = (v) => `<td class="n ${cls(v)}">${usd(v)}</td>`;
+
+// aviso si la última ronda de Claude la rechazó la API (p. ej. sin crédito)
+const esErrorApi = (r) => /^(⚠ API:|error de API|rate limit de la API|sin conexión con la API)/.test(String(r || ''));
+function avisoApi(dc) {
+  if (!dc.length || !esErrorApi(dc[dc.length - 1].reasoning)) return '';
+  let i = dc.length - 1; while (i > 0 && esErrorApi(dc[i - 1].reasoning)) i--;
+  const n = dc.length - i, desde = esc(dc[i].ts), razon = String(dc[dc.length - 1].reasoning);
+  const txt = razon.includes('sin crédito')
+    ? `<b>Claude no está decidiendo: la cuenta de la API de Anthropic se quedó sin crédito.</b> Desde ${desde} las ${n} decisiones quedaron en HOLD (no se compra ni se vende). Cargá saldo en console.anthropic.com → Plans &amp; Billing: se reanuda solo en la próxima ronda.`
+    : `<b>La API de Anthropic está rechazando las llamadas</b> desde ${desde} (${n} decisiones en HOLD). Último motivo: ${esc(razon.replace('⚠ API: ', ''))}`;
+  return `<div style="margin:12px 0 4px;padding:12px 16px;border-radius:12px;border:1px solid var(--red);background:rgba(255,93,93,.10);color:var(--txt);font-size:.9rem">⚠ ${txt}</div>`;
+}
 
 // ===================== render =====================
 function render() {
@@ -357,7 +372,8 @@ function render() {
     + `<span class="badge">Corrida #${ST.run}</span><span class="badge">Decide: ${info.mode === 'claude' ? 'Claude (Anthropic)' : 'Reglas fijas (control)'}</span>`
     + (monto ? `<span class="badge">USD ${fmt(monto, 0)} por posición</span>` : '<span class="badge">Monto variable (corrida anterior)</span>')
     + (last ? `<span class="badge">Vela actual: ${esc(String(last.ts).slice(5))} UTC</span>` : '')
-    + '<div class="lbl">INDICADORES USADOS EN ESTE TEST</div>' + inds.map((i) => `<span class="ind">${esc(i)}</span>`).join('');
+    + '<div class="lbl">INDICADORES USADOS EN ESTE TEST</div>' + inds.map((i) => `<span class="ind">${esc(i)}</span>`).join('')
+    + avisoApi(dec.filter((d) => d.source === 'claude'));
 
   // ---- selector de activos ----
   $('syms').innerHTML = [...runSyms.map((s) => `<button class="chip ${ocultos[s] ? 'off' : ''}" data-s="${esc(s)}" title="Mostrar / ocultar">${esc(s)}</button>`),
@@ -466,11 +482,12 @@ function render() {
 
   // ---- pestañas ----
   document.querySelector('[data-t="t-pos"]').textContent = monto ? `P/G por posición (USD ${fmt(monto, 0)} c/u)` : 'P/G por posición';
-  $('t-pos').innerHTML = '<div class="tbl">' + tabla([['Activo', (r) => `<td><b>${esc(r.Activo)}</b></td>`], ['Estado', (r) => `<td>${r.Estado}</td>`],
+  $('t-pos').innerHTML = '<div class="tbl">' + tabla([['Semáforo', (r) => { const s = semaforo(r.PGp); return `<td title="Verde al superar 10 %, 15 % y 20 % de P/G. Al pasar el 10 % sale un mail de aviso." style="white-space:nowrap;color:var(--lime);font-weight:700">${s ? s[1] : ''}</td>`; }],
+    ['Activo', (r) => `<td><b>${esc(r.Activo)}</b></td>`], ['Estado', (r) => `<td>${r.Estado}</td>`],
     ['Entrada', (r) => `<td>${esc(r.Entrada)}</td>`], ['Precio entrada', (r) => tdN(r.PE, (v) => fmt(v))], ['Unidades', (r) => tdN(r.Unidades, (v) => fmt(v, 4))],
     ['Invertido', (r) => tdN(r.Invertido, (v) => '$' + fmt(v))], ['Salida', (r) => `<td>${esc(r.Salida)}</td>`], ['Precio actual / salida', (r) => tdN(r.PS, (v) => fmt(v))],
     ['Valor', (r) => tdN(r.Valor, (v) => '$' + fmt(v))], ['P/G', (r) => tdPG(r.PG)], ['P/G %', (r) => `<td class="n ${cls(r.PGp)}">${r.PGp == null ? '—' : fmt(r.PGp) + '%'}</td>`],
-    ['TNA %', (r) => `<td class="n ${cls(r.TNA)}" title="P/G % × 365 / días corridos (mínimo 1 día)">${r.TNA == null ? '—' : fmt(r.TNA) + '%'}</td>`]], pos.slice().reverse()) + '</div>';
+    ['TNA %', (r) => `<td class="n ${cls(r.TNA)}" title="P/G % × 365 / días corridos (mínimo 1 día)">${r.TNA == null ? '—' : fmt(r.TNA) + '%'}</td>`]], pos.slice().reverse(), (r) => { const s = semaforo(r.PGp); return s ? s[2] : ''; }) + '</div>';
   $('t-hist').innerHTML = '<div class="tbl">' + tabla([['Hora', (t) => `<td>${esc(t.ts)}</td>`], ['Activo', (t) => `<td><b>${esc(t.symbol)}</b></td>`],
     ['Lado', (t) => `<td class="${t.side === 'BUY' ? 'up' : 'down'}">${t.side}</td>`], ['Unidades', (t) => tdN(t.qty, (v) => fmt(v, 4))], ['Precio', (t) => tdN(t.price, (v) => fmt(v))],
     ['P/G', (t) => (t.pnl == null ? '<td class="n">—</td>' : tdPG(t.pnl))], ['Confianza', (t) => { const d = razon[t.ts + '|' + t.symbol]; return tdN(d ? d.confidence : null, (v) => fmt(v)); }],

@@ -251,7 +251,7 @@ function signOut() {
 $('auth-out').onclick = signOut;
 
 // ===================== datos (Google Sheet privada) =====================
-const TABS = ['runs', 'activos', 'trades', 'decisiones', 'equity', 'pedidos', 'sp500', 'estado'];
+const TABS = ['runs', 'activos', 'trades', 'decisiones', 'equity', 'pedidos', 'sp500', 'estado', 'ruedas'];
 let D = null;
 const ST = { run: null, ocultos: {}, pendLocal: {}, decF: { BUY: true, SELL: true, HOLD: true }, tab: 't-pos', chart: null };
 function filas(v) {
@@ -302,7 +302,7 @@ function posiciones(trades, precio, fin) {
   }
   for (const p of Object.values(ab)) {
     const px = precio[p.Activo]; const valor = px ? p.Unidades * px : null; const pnl = valor != null ? valor - p.Invertido : null;
-    out.push({ ...p, Salida: '—', PS: px, Valor: valor, PG: pnl, PGp: pnl != null ? pnl / p.Invertido * 100 : null, TNA: tna(pnl != null ? pnl / p.Invertido * 100 : null, p.Entrada, fin), Estado: 'Abierta' });
+    out.push({ ...p, Salida: '—', PS: px, Valor: valor, PG: pnl, PGp: pnl != null ? pnl / p.Invertido * 100 : null, Ruedas: ruedasNY(p.Entrada, fin), TNA: tna(pnl != null ? pnl / p.Invertido * 100 : null, p.Entrada, fin), Estado: 'Abierta' });
   }
   return out;
 }
@@ -315,6 +315,14 @@ function tabla(cols, rows, fondo) {
 // Semáforo de P/G por posición: verde cada vez más intenso al superar 10 %, 15 % y 20 %
 const SEMAFORO = [[20, '●●● +20%', 'rgba(166,239,63,.30)'], [15, '●● +15%', 'rgba(166,239,63,.18)'], [10, '● +10%', 'rgba(166,239,63,.09)']];
 const semaforo = (pct) => (pct == null ? null : SEMAFORO.find(([lim]) => pct > lim) || null);
+// Ruedas de NYSE con la posición abierta (contando el día de compra y hoy), con el calendario que publica el tester
+const diaNY = (ts) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(fecha(ts));
+function ruedasNY(desde, hasta) {
+  const dias = (D.ruedas || []).map((r) => String(r.fecha));
+  if (!dias.length || hasta == null) return null;
+  const a = diaNY(desde), b = diaNY(hasta);
+  return dias.filter((d) => d >= a && d <= b).length;
+}
 const tdN = (v, f) => `<td class="n">${v == null ? '—' : f(v)}</td>`;
 const tdPG = (v) => `<td class="n ${cls(v)}">${usd(v)}</td>`;
 
@@ -484,7 +492,8 @@ function render() {
   document.querySelector('[data-t="t-pos"]').textContent = monto ? `P/G por posición (USD ${fmt(monto, 0)} c/u)` : 'P/G por posición';
   $('t-pos').innerHTML = '<div class="tbl">' + tabla([['Semáforo', (r) => { const s = semaforo(r.PGp); return `<td title="Verde al superar 10 %, 15 % y 20 % de P/G. Al pasar el 10 % sale un mail de aviso." style="white-space:nowrap;color:var(--lime);font-weight:700">${s ? s[1] : ''}</td>`; }],
     ['Activo', (r) => `<td><b>${esc(r.Activo)}</b></td>`], ['Estado', (r) => `<td>${r.Estado}</td>`],
-    ['Entrada', (r) => `<td>${esc(r.Entrada)}</td>`], ['Precio entrada', (r) => tdN(r.PE, (v) => fmt(v))], ['Unidades', (r) => tdN(r.Unidades, (v) => fmt(v, 4))],
+    ['Entrada', (r) => `<td>${esc(r.Entrada)}</td>`],
+    ['Ruedas', (r) => `<td class="n" title="Ruedas de NYSE con la posición abierta, contando el día de compra y hoy">${r.Ruedas == null ? '—' : r.Ruedas}</td>`], ['Precio entrada', (r) => tdN(r.PE, (v) => fmt(v))], ['Unidades', (r) => tdN(r.Unidades, (v) => fmt(v, 4))],
     ['Invertido', (r) => tdN(r.Invertido, (v) => '$' + fmt(v))], ['Salida', (r) => `<td>${esc(r.Salida)}</td>`], ['Precio actual / salida', (r) => tdN(r.PS, (v) => fmt(v))],
     ['Valor', (r) => tdN(r.Valor, (v) => '$' + fmt(v))], ['P/G', (r) => tdPG(r.PG)], ['P/G %', (r) => `<td class="n ${cls(r.PGp)}">${r.PGp == null ? '—' : fmt(r.PGp) + '%'}</td>`],
     ['TNA %', (r) => `<td class="n ${cls(r.TNA)}" title="P/G % × 365 / días corridos (mínimo 1 día)">${r.TNA == null ? '—' : fmt(r.TNA) + '%'}</td>`]], pos.slice().reverse(), (r) => { const s = semaforo(r.PGp); return s ? s[2] : ''; }) + '</div>';

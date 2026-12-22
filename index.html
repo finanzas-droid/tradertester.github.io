@@ -146,8 +146,8 @@ td.why{min-width:320px;color:#cfd5cd;font-family:Inter,system-ui,sans-serif;font
     <div class="lbl" style="margin-top:0">ACTIVOS A MOSTRAR</div>
     <div class="syms" id="syms"></div>
     <div class="add" id="addbox" style="margin-top:10px">
-      <input id="add-q" list="sp500" placeholder="Sumar acción del S&P 500 (ticker o nombre)">
-      <datalist id="sp500"></datalist>
+      <input id="add-q" list="universo" placeholder="Sumar acción o ETF: ticker, nombre o índice (QQQ, S&P 500, emergentes...)">
+      <datalist id="universo"></datalist>
       <button class="btn sec" id="add-go">Sumar al test</button>
       <span class="note" id="add-msg"></span>
     </div>
@@ -251,7 +251,8 @@ function signOut() {
 $('auth-out').onclick = signOut;
 
 // ===================== datos (Google Sheet privada) =====================
-const TABS = ['runs', 'activos', 'trades', 'decisiones', 'equity', 'pedidos', 'sp500', 'estado', 'ruedas'];
+const TABS = ['runs', 'activos', 'trades', 'decisiones', 'equity', 'pedidos', 'estado', 'ruedas'];
+let UNI = [];   // activos que se pueden sumar (pestaña universo; se lee una sola vez)
 let D = null;
 const ST = { run: null, ocultos: {}, pendLocal: {}, decF: { BUY: true, SELL: true, HOLD: true }, tab: 't-pos', chart: null };
 function filas(v) {
@@ -278,7 +279,7 @@ async function cargar(primera) {
     }
     $('u-sync').textContent = '⚠ sin conexión con la hoja, reintentando'; return;
   }
-  if (primera) { $('auth').classList.add('hidden'); $('app').classList.remove('hidden'); $('u-mail').textContent = USER.email; armarSp500(); }
+  if (primera) { $('auth').classList.add('hidden'); $('app').classList.remove('hidden'); $('u-mail').textContent = USER.email; armarUniverso(); }
   render();
 }
 setInterval(() => { if (USER && $('auto').checked) cargar(false); }, REFRESH_MS);
@@ -516,9 +517,18 @@ document.querySelectorAll('.tab').forEach((b) => { b.onclick = () => {
   document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('hidden', p.id !== b.dataset.t));
 }; });
 
-// ===================== sumar acciones del S&P 500 al test en vivo =====================
-function armarSp500() {
-  $('sp500').innerHTML = D.sp500.map((r) => `<option value="${esc(r.symbol)}">${esc(r.nombre)}</option>`).join('');
+// ===================== sumar acciones y ETFs al test en vivo =====================
+// Lista: pestaña `universo` (S&P 500, Nasdaq-100, S&P 400/600, otras de EE.UU., emergentes y ETFs).
+// Si la hoja todavía no la tiene, se usa la pestaña `sp500`.
+async function armarUniverso() {
+  for (const tab of ['universo', 'sp500']) {
+    try {
+      const v = await api(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${encodeURIComponent(`'${tab}'`)}?valueRenderOption=UNFORMATTED_VALUE`);
+      UNI = filas(v).map((r) => ({ symbol: String(r.symbol), nombre: String(r.nombre || ''), grupo: String(r.grupo || r.sector || '') }));
+      if (UNI.length) break;
+    } catch (e) { /* probar la siguiente pestaña */ }
+  }
+  $('universo').innerHTML = UNI.map((r) => `<option value="${esc(r.symbol)}">${esc(r.nombre)} · ${esc(r.grupo)}</option>`).join('');
 }
 async function solicitar(sym, accion) {
   const msg = $('add-msg'); msg.className = 'note';
@@ -536,8 +546,10 @@ async function solicitar(sym, accion) {
 }
 $('add-go').onclick = () => {
   const q = $('add-q').value.trim().toUpperCase(); const msg = $('add-msg');
-  const hit = D.sp500.find((r) => r.symbol === q) || D.sp500.find((r) => String(r.nombre).toUpperCase() === q);
-  if (!hit) { msg.className = 'note err'; msg.textContent = 'Elegí una acción de la lista del S&P 500.'; return; }
+  let hit = UNI.find((r) => r.symbol === q) || UNI.find((r) => r.nombre.toUpperCase() === q);
+  // Ticker que no está en la lista: se acepta igual y el tester lo suma solo si yfinance tiene datos
+  if (!hit && /^[A-Z][A-Z0-9.\-]{0,9}$/.test(q)) hit = { symbol: q.replace('.', '-'), libre: true };
+  if (!hit) { msg.className = 'note err'; msg.textContent = 'Escribí un ticker (por ejemplo QQQ, EWZ o YPF) o elegilo de la lista.'; return; }
   const info = D.runs.find((r) => r.id === ST.run);
   if (String(info.symbols).split(',').includes(hit.symbol)) { msg.className = 'note'; msg.textContent = `${hit.symbol} ya está en el test.`; return; }
   $('add-q').value = ''; solicitar(hit.symbol, 'sumar');

@@ -110,6 +110,10 @@ td.why{min-width:320px;color:#cfd5cd;font-family:Inter,system-ui,sans-serif;font
 .add input:focus,select:focus{outline:none;border-color:var(--lime)}
 .note{font-size:.8rem;color:var(--gray)}
 .note.ok{color:var(--lime)}.note.err{color:var(--red)}
+.btn.danger{border-color:rgba(255,93,93,.6);color:var(--red)}.btn.danger:hover{background:rgba(255,93,93,.12);border-color:var(--red);color:var(--red)}
+.aviso{margin:4px 0 12px;padding:12px 16px;border-radius:12px;border:1px solid var(--line2);background:var(--tbl);font-size:.9rem;line-height:1.5}
+.aviso.rojo{border-color:var(--red)}.aviso.lima{border-color:var(--lime)}
+.aviso ul{margin:6px 0 10px;padding-left:20px;color:var(--gray)}.aviso .acc{display:flex;gap:8px;flex-wrap:wrap}
 .chartbox{position:relative;height:380px}
 </style>
 </head>
@@ -143,7 +147,11 @@ td.why{min-width:320px;color:#cfd5cd;font-family:Inter,system-ui,sans-serif;font
   <div id="head"></div>
 
   <div class="box">
-    <div class="lbl" style="margin-top:0">ACTIVOS A MOSTRAR</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+      <div class="lbl" style="margin:0">ACTIVOS A MOSTRAR</div>
+      <button class="btn sec danger" id="reset-go" title="Archiva la corrida actual con todas sus operaciones y empieza un set up nuevo, sin activos">RESET del set up</button>
+    </div>
+    <div id="reset-box"></div>
     <div class="syms" id="syms"></div>
     <div class="add" id="addbox" style="margin-top:10px">
       <input id="add-q" list="universo" placeholder="Sumar acción o ETF: ticker, nombre o índice (QQQ, S&P 500, emergentes...)">
@@ -175,9 +183,11 @@ td.why{min-width:320px;color:#cfd5cd;font-family:Inter,system-ui,sans-serif;font
     <button class="tab on" data-t="t-pos">P/G por posición</button>
     <button class="tab" data-t="t-hist">Historial de operaciones</button>
     <button class="tab" data-t="t-dec">Decisiones de la IA</button>
+    <button class="tab" data-t="t-ant">Set ups anteriores</button>
   </div>
   <div class="pane" id="t-pos"></div>
   <div class="pane hidden" id="t-hist"></div>
+  <div class="pane hidden" id="t-ant"></div>
   <div class="pane hidden" id="t-dec">
     <div class="syms" id="dec-f" style="margin-bottom:8px"></div>
     <div id="dec-t"></div>
@@ -251,7 +261,7 @@ function signOut() {
 $('auth-out').onclick = signOut;
 
 // ===================== datos (Google Sheet privada) =====================
-const TABS = ['runs', 'activos', 'trades', 'decisiones', 'equity', 'pedidos', 'estado', 'ruedas'];
+const TABS = ['runs', 'activos', 'trades', 'decisiones', 'equity', 'pedidos', 'estado', 'ruedas', 'solicitudes'];
 let UNI = [];   // activos que se pueden sumar (pestaña universo; se lee una sola vez)
 let D = null;
 const ST = { run: null, ocultos: {}, pendLocal: {}, decF: { BUY: true, SELL: true, HOLD: true }, tab: 't-pos', chart: null };
@@ -327,6 +337,20 @@ function ruedasNY(desde, hasta) {
 const tdN = (v, f) => `<td class="n">${v == null ? '—' : f(v)}</td>`;
 const tdPG = (v) => `<td class="n ${cls(v)}">${usd(v)}</td>`;
 
+// Set up en uso: la última corrida en vivo sin archivar (se le suman activos aunque el mercado esté cerrado)
+const activosDe = (r) => String(r.symbols ?? '').split(',').filter(Boolean);
+const esVivo = (r) => String(r.indicadores || '').includes('(en vivo)');
+const vigente = () => D.runs.filter((r) => esVivo(r) && r.estado !== 'archivada').sort((a, b) => b.id - a.id)[0] || null;
+// RESET pedido desde la web y todavía no aplicado por el tester: devuelve los activos ya elegidos para el set up nuevo
+function resetPendiente(id) {
+  const sol = (D.solicitudes || []).filter((x) => x.run_id === id);
+  const i = sol.map((x) => x.accion).lastIndexOf('reset');
+  if (i < 0) return null;
+  const nuevos = new Set();
+  for (const x of sol.slice(i + 1)) { if (x.accion === 'sumar') nuevos.add(String(x.symbol)); else if (x.accion === 'cancelar') nuevos.delete(String(x.symbol)); }
+  return [...nuevos];
+}
+
 // aviso si la última ronda de Claude la rechazó la API (p. ej. sin crédito)
 const esErrorApi = (r) => /^(⚠ API:|error de API|rate limit de la API|sin conexión con la API)/.test(String(r || ''));
 function avisoApi(dc) {
@@ -344,18 +368,20 @@ function render() {
   const runs = D.runs.filter((r) => D.equity.some((e) => e.run_id === r.id)).sort((a, b) => b.id - a.id);
   if (!runs.length) { $('head').innerHTML = '<p class="cap">Todavía no hay corridas publicadas.</p>'; return; }
   const sel = $('run');
-  sel.innerHTML = runs.map((r) => `<option value="${r.id}">#${r.id} · ${esc(r.mode)} · ${esc(r.symbols)} · ${esc(String(r.started).slice(5, 16))}</option>`).join('');
+  sel.innerHTML = runs.map((r) => `<option value="${r.id}">#${r.id} · ${r.estado === 'archivada' ? 'archivada · ' : ''}${esc(r.mode)} · ${esc(r.symbols || 'sin activos')} · ${esc(String(r.started).slice(5, 16))}</option>`).join('');
   if ($('seguir').checked || !runs.some((r) => r.id === ST.run)) ST.run = runs[0].id;
   sel.value = ST.run; sel.disabled = $('seguir').checked;
   const est = D.estado[0]; $('u-sync').textContent = est ? `· datos del tester: ${String(est.actualizado_utc).slice(5, 16)} UTC` : '';
 
   const info = runs.find((r) => r.id === ST.run);
-  const runSyms = String(info.symbols).split(',');
+  const runSyms = activosDe(info);
   const monto = num(info.monto_posicion);
   const enVivo = info.estado === 'en curso';
-  const live = enVivo && String(info.indicadores || '').includes('(en vivo)');
+  const vig = vigente(), live = !!vig && vig.id === ST.run;
+  const nuevos = live ? resetPendiente(ST.run) : null;   // null = no hay un RESET en espera
+  const cuando = enVivo ? 'en el próximo sondeo (hasta 5 min)' : 'cuando arranque la próxima rueda';
   const pedidos = D.pedidos.filter((p) => p.run_id === ST.run);
-  const pend = [...new Set([...pedidos.filter((p) => p.estado === 'pendiente').map((p) => p.symbol), ...Object.keys(ST.pendLocal[ST.run] || {})])].filter((s) => !runSyms.includes(s));
+  const pend = nuevos ? [] : [...new Set([...pedidos.filter((p) => p.estado === 'pendiente').map((p) => p.symbol), ...Object.keys(ST.pendLocal[ST.run] || {})])].filter((s) => !runSyms.includes(s));
   const ocultos = ST.ocultos[ST.run] || (ST.ocultos[ST.run] = {});
   const ver = [...runSyms, ...pend].filter((s) => !ocultos[s]);
 
@@ -377,7 +403,7 @@ function render() {
   let inds = []; try { inds = JSON.parse(info.indicadores || '[]'); } catch (e) {}
   const last = eq.length ? eq[eq.length - 1] : null;
   $('head').innerHTML =
-    (enVivo ? '<span class="badge live">● EN VIVO</span>' : '<span class="badge">Terminada</span>')
+    (enVivo ? '<span class="badge live">● EN VIVO</span>' : `<span class="badge">${{ archivada: 'Archivada (RESET)', esperando: 'Esperando la próxima rueda' }[info.estado] || 'Terminada'}</span>`)
     + `<span class="badge">Corrida #${ST.run}</span><span class="badge">Decide: ${info.mode === 'claude' ? 'Claude (Anthropic)' : 'Reglas fijas (control)'}</span>`
     + (monto ? `<span class="badge">USD ${fmt(monto, 0)} por posición</span>` : '<span class="badge">Monto variable (corrida anterior)</span>')
     + (last ? `<span class="badge">Vela actual: ${esc(String(last.ts).slice(5))} UTC</span>` : '')
@@ -390,6 +416,9 @@ function render() {
   $('syms').querySelectorAll('[data-s]').forEach((b) => { b.onclick = () => { ocultos[b.dataset.s] = !ocultos[b.dataset.s]; render(); }; });
   $('syms').querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => solicitar(b.dataset.p, 'cancelar'); });
   $('addbox').classList.toggle('hidden', !live);
+  $('reset-go').classList.toggle('hidden', !live || !!nuevos);
+  if (!live) ST.confirmar = null;
+  pintarReset(info, nuevos, abiertas.length);
 
   // ---- KPIs ----
   const pgAb = abiertas.reduce((a, p) => a + (p.PG || 0), 0), pgRe = cerradas.reduce((a, p) => a + p.PG, 0);
@@ -444,7 +473,7 @@ function render() {
     ['Importe', (r) => tdPG(r.i)], ['Saldo disponible', (r) => tdN(r.s, (v) => '$' + fmt(v))]], mov.slice().reverse());
 
   // ---- tarjetas por activo ----
-  $('cards').innerHTML = ver.map((s) => {
+  $('cards').innerHTML = !ver.length ? `<p class="cap">${live ? 'Este set up todavía no tiene activos. Sumalos arriba, en «Activos a mostrar».' : 'Sin activos para mostrar.'}</p>` : ver.map((s) => {
     let r = {}; if (act[s]) { try { r = JSON.parse(act[s].resumen || '{}'); } catch (e) {} }
     else { const ds = dec.filter((d) => d.symbol === s); if (ds.length) { const d = ds[ds.length - 1]; r = { price: d.price, rsi14: d.rsi14, macd_cross: d.macd_cross, bollinger_pos: d.bollinger_pos }; } }
     const ds = dec.filter((d) => d.symbol === s);
@@ -455,7 +484,7 @@ function render() {
     const nTr = trades.filter((t) => t.symbol === s).length;
     let box;
     if (pAb && pAb.PG != null) box = `<div class="pos"><div class="row">POSICIÓN ABIERTA · ${fmt(pAb.Unidades, 4)} u @ ${fmt(pAb.PE)}</div><div class="pnl ${cls(pAb.PG)}">${usd(pAb.PG)} <span style="font-size:1rem">(${fmt(pAb.PGp)}%)</span></div><div class="row">Invertido $${fmt(pAb.Invertido, 0)} → valor $${fmt(pAb.Valor)}</div></div>`;
-    else if (!runSyms.includes(s) || !Object.keys(r).length) box = `<div class="pos"><div class="row">SUMÁNDOSE AL TEST</div><div class="pnl" style="color:var(--blue)">⏳</div><div class="row">entra en el próximo sondeo con USD ${fmt(POSITION_USD, 0)}</div></div>`;
+    else if (!runSyms.includes(s) || !Object.keys(r).length) box = `<div class="pos"><div class="row">SUMÁNDOSE AL TEST</div><div class="pnl" style="color:var(--blue)">⏳</div><div class="row">entra ${cuando} con USD ${fmt(POSITION_USD, 0)}</div></div>`;
     else box = `<div class="pos"><div class="row">SIN POSICIÓN ABIERTA</div><div class="pnl flat">—</div><div class="row">esperando señal</div></div>`;
     const v = (x) => (x == null || x === '' ? '—' : esc(x));
     return `<div class="asset"><span class="sym">${esc(s)}</span><span class="px">${r.price != null && r.price !== '' ? fmt(r.price) : '—'}</span>`
@@ -502,6 +531,13 @@ function render() {
     ['Lado', (t) => `<td class="${t.side === 'BUY' ? 'up' : 'down'}">${t.side}</td>`], ['Unidades', (t) => tdN(t.qty, (v) => fmt(v, 4))], ['Precio', (t) => tdN(t.price, (v) => fmt(v))],
     ['P/G', (t) => (t.pnl == null ? '<td class="n">—</td>' : tdPG(t.pnl))], ['Confianza', (t) => { const d = razon[t.ts + '|' + t.symbol]; return tdN(d ? d.confidence : null, (v) => fmt(v)); }],
     ['Razonamiento', (t) => { const d = razon[t.ts + '|' + t.symbol]; return `<td class="why">${esc(d ? d.reasoning : '')}</td>`; }]], trades.slice().reverse()) + '</div>';
+  const ant = historialSetups();
+  $('t-ant').innerHTML = ant.length ? '<p class="cap">Operaciones de los set ups archivados con RESET. Las abiertas quedaron a su último precio. Para ver una corrida completa, elegila arriba en «Corrida».</p><div class="tbl">'
+    + tabla([['Set up', (r) => `<td>#${r.setup}</td>`], ['Activo', (r) => `<td><b>${esc(r.Activo)}</b></td>`], ['Estado', (r) => `<td>${r.Estado}</td>`],
+      ['Entrada', (r) => `<td>${esc(r.Entrada)}</td>`], ['Precio entrada', (r) => tdN(r.PE, (v) => fmt(v))], ['Unidades', (r) => tdN(r.Unidades, (v) => fmt(v, 4))],
+      ['Invertido', (r) => tdN(r.Invertido, (v) => '$' + fmt(v))], ['Salida', (r) => `<td>${esc(r.Salida)}</td>`], ['Último precio / salida', (r) => tdN(r.PS, (v) => fmt(v))],
+      ['P/G', (r) => tdPG(r.PG)], ['P/G %', (r) => `<td class="n ${cls(r.PGp)}">${r.PGp == null ? '—' : fmt(r.PGp) + '%'}</td>`]], ant) + '</div>'
+    : '<p class="cap">Todavía no hay set ups archivados. Al usar RESET, sus operaciones cerradas y abiertas aparecen acá.</p>';
   $('dec-f').innerHTML = ['BUY', 'SELL', 'HOLD'].map((a) => `<button class="chip ${ST.decF[a] ? '' : 'off'}" data-a="${a}">${a}</button>`).join('');
   $('dec-f').querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => { ST.decF[b.dataset.a] = !ST.decF[b.dataset.a]; render(); }; });
   $('dec-t').innerHTML = '<div class="tbl">' + tabla([['Hora', (d) => `<td>${esc(d.ts)}</td>`], ['Activo', (d) => `<td><b>${esc(d.symbol)}</b></td>`],
@@ -509,6 +545,32 @@ function render() {
     ['Precio', (d) => tdN(d.price === '' ? null : d.price, (v) => fmt(v))], ['RSI', (d) => tdN(d.rsi14 === '' ? null : d.rsi14, (v) => fmt(v, 1))], ['MACD', (d) => `<td>${esc(d.macd_cross)}</td>`],
     ['Bollinger', (d) => tdN(d.bollinger_pos === '' ? null : d.bollinger_pos, (v) => fmt(v))], ['Razonamiento', (d) => `<td class="why">${esc(d.reasoning)}</td>`]],
     dec.filter((d) => ST.decF[d.action]).slice().reverse()) + '</div>';
+}
+// ===================== RESET del set up =====================
+function pintarReset(info, nuevos, nAb) {
+  const box = $('reset-box');
+  if (nuevos) {
+    box.innerHTML = `<div class="aviso lima"><b>RESET pedido.</b> El tester lo aplica ${info.estado === 'en curso' ? 'en el próximo sondeo (hasta 5 min)' : 'cuando se encienda (días de rueda, desde las 10:00 de Argentina)'}. Hasta entonces se sigue viendo la corrida #${info.id}.`
+      + `<br>Lo que sumes ahora ya entra en el set up nuevo${nuevos.length ? ':' : '.'}<div class="syms" style="margin-top:8px">${nuevos.map((s) => `<button class="chip pend" data-n="${esc(s)}" title="Quitar del set up nuevo">${esc(s)}<span class="x">✕</span></button>`).join('')}</div></div>`;
+    box.querySelectorAll('[data-n]').forEach((b) => { b.onclick = () => solicitar(b.dataset.n, 'cancelar'); });
+  } else if (ST.confirmar === info.id) {
+    box.innerHTML = `<div class="aviso rojo"><b>¿Resetear el set up?</b> Se archiva la corrida #${info.id} (${activosDe(info).length} activos, ${nAb} posiciones abiertas a la vista) y empieza una nueva, sin activos.`
+      + `<ul><li>Todas las operaciones cerradas y abiertas quedan en «Set ups anteriores».</li><li>Las posiciones abiertas no se venden: quedan congeladas a su último precio y sin más seguimiento ni alertas.</li><li>La cuenta arranca de cero, con USD ${fmt(POSITION_USD, 0)} por cada activo que sumes.</li><li>No se puede deshacer desde el panel.</li></ul>`
+      + '<div class="acc"><button class="btn sec danger" id="reset-si">Sí, resetear</button><button class="btn sec" id="reset-no">Cancelar</button></div></div>';
+    $('reset-si').onclick = (e) => { e.target.disabled = true; ST.confirmar = null; solicitar('', 'reset'); };
+    $('reset-no').onclick = () => { ST.confirmar = null; render(); };
+  } else box.innerHTML = '';
+}
+$('reset-go').onclick = () => { ST.confirmar = ST.run; render(); };
+
+// Operaciones de todos los set ups archivados con RESET, a su último precio
+function historialSetups() {
+  return D.runs.filter((r) => r.estado === 'archivada').sort((a, b) => b.id - a.id).flatMap((r) => {
+    const eq = D.equity.filter((e) => e.run_id === r.id);
+    const precio = Object.fromEntries(D.activos.filter((a) => a.run_id === r.id).map((a) => [a.symbol, num(a.price)]));
+    return posiciones(D.trades.filter((t) => t.run_id === r.id), precio, eq.length ? eq[eq.length - 1].ts : null)
+      .reverse().map((p) => ({ ...p, setup: r.id, Estado: p.Estado === 'Abierta' ? 'Abierta al resetear' : p.Estado }));
+  });
 }
 $('run').onchange = (e) => { ST.run = Number(e.target.value); render(); };
 $('seguir').onchange = () => render();
@@ -535,13 +597,17 @@ async function solicitar(sym, accion) {
   try {
     await api(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/solicitudes!A:E:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
       method: 'POST', body: JSON.stringify({ values: [[new Date().toISOString().slice(0, 19).replace('T', ' '), ST.run, sym, accion, USER.email]] }) });
+    (D.solicitudes || (D.solicitudes = [])).push({ run_id: ST.run, symbol: sym, accion, email: USER.email });
+    if (accion === 'reset') { ST.pendLocal[ST.run] = {}; msg.textContent = ''; render(); return; }
+    if (resetPendiente(ST.run)) { msg.className = 'note ok'; msg.textContent = accion === 'sumar' ? `${sym} entra en el set up nuevo.` : `${sym} quitado del set up nuevo.`; render(); return; }
     const p = ST.pendLocal[ST.run] || (ST.pendLocal[ST.run] = {});
-    if (accion === 'sumar') { p[sym] = 1; msg.className = 'note ok'; msg.textContent = `${sym} se suma al test en el próximo sondeo (hasta 5 min).`; }
+    if (accion === 'sumar') { p[sym] = 1; msg.className = 'note ok'; msg.textContent = `${sym} se suma al test ${D.runs.find((r) => r.id === ST.run).estado === 'en curso' ? 'en el próximo sondeo (hasta 5 min)' : 'cuando arranque la próxima rueda'}.`; }
     else { delete p[sym]; D.pedidos = D.pedidos.filter((x) => !(x.run_id === ST.run && x.symbol === sym && x.estado === 'pendiente')); msg.textContent = `Pedido de ${sym} cancelado.`; }
     render();
   } catch (e) {
     msg.className = 'note err';
-    msg.textContent = e.status === 403 ? 'Tu cuenta solo puede ver la hoja: para sumar activos necesita permiso de edición.' : 'No se pudo enviar el pedido. Probá de nuevo.';
+    msg.textContent = e.status === 403 ? 'Tu cuenta solo puede ver la hoja: para hacer cambios necesita permiso de edición.' : 'No se pudo enviar el pedido. Probá de nuevo.';
+    if (accion === 'reset') render();
   }
 }
 $('add-go').onclick = () => {
@@ -551,7 +617,8 @@ $('add-go').onclick = () => {
   if (!hit && /^[A-Z][A-Z0-9.\-]{0,9}$/.test(q)) hit = { symbol: q.replace('.', '-'), libre: true };
   if (!hit) { msg.className = 'note err'; msg.textContent = 'Escribí un ticker (por ejemplo QQQ, EWZ o YPF) o elegilo de la lista.'; return; }
   const info = D.runs.find((r) => r.id === ST.run);
-  if (String(info.symbols).split(',').includes(hit.symbol)) { msg.className = 'note'; msg.textContent = `${hit.symbol} ya está en el test.`; return; }
+  const enSetup = resetPendiente(ST.run) || activosDe(info);   // con un RESET en espera cuenta el set up nuevo
+  if (enSetup.includes(hit.symbol)) { msg.className = 'note'; msg.textContent = `${hit.symbol} ya está en el test.`; return; }
   $('add-q').value = ''; solicitar(hit.symbol, 'sumar');
 };
 </script>
